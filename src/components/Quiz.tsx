@@ -134,7 +134,7 @@ export default function Quiz() {
 
     // 1. Submit lead to amoCRM (https://forms.amocrm.ru/rztmmvv)
     try {
-      await submitToAmoCrm({
+      const delivered = await submitToAmoCrm({
         name: formValues.name,
         phone: formValues.phone,
         email: formValues.email,
@@ -142,8 +142,12 @@ export default function Quiz() {
         answers: answers as Record<string, string>,
         utm: utmTags
       });
+      if (!delivered) throw new Error("Lead submission was not confirmed");
     } catch (err) {
       console.error("Error submitting to amoCRM:", err);
+      setFormErrors({ submit: "Не удалось подтвердить отправку заявки. Проверьте соединение или свяжитесь с нами по телефону." });
+      setIsSubmitting(false);
+      return;
     }
 
     // 2. Track reachGoal "submit" in Yandex Metrika (ID: 112146503)
@@ -427,6 +431,7 @@ export default function Quiz() {
                         <input type="hidden" name="utm_medium" value={utmTags.utm_medium || ""} />
                         <input type="hidden" name="utm_campaign" value={utmTags.utm_campaign || ""} />
 
+                        {formErrors.submit && <p role="alert" className="text-red-500 text-sm">{formErrors.submit}</p>}
                         {/* Submit Button */}
                         <button
                           type="submit"
