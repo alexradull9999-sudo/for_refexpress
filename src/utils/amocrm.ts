@@ -84,9 +84,12 @@ export async function submitToAmoCrm(data: AmoLeadData): Promise<boolean> {
     method: data.contactMethod
   });
 
-  // 1. Primary method: Server-side route /api/lead
+  // The production wholesale site is statically hosted. Use our form server for attribution cookies.
+  const production = ["refexpress.pro", "www.refexpress.pro"].includes(window.location.hostname);
+  const leadEndpoint = production ? "https://ref-express.site/api/wholesale-lead" : "/api/lead";
+  // 1. Primary method: server-side form submission
   try {
-    const res = await fetch("/api/lead", {
+    const res = await fetch(leadEndpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -114,7 +117,9 @@ export async function submitToAmoCrm(data: AmoLeadData): Promise<boolean> {
     console.warn("[amoCRM] Ошибка при обращении к /api/lead, используем прямой шлюз:", apiErr);
   }
 
-  // 2. Fallback method: Direct POST via FormData
+  if (production) return false;
+
+  // 2. Fallback method for older development hosts
   try {
     const formData = new FormData();
     formData.append("form_id", AMO_FORM_ID);
