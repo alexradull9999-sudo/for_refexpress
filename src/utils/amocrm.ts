@@ -1,3 +1,4 @@
+import { appendAmoAttribution, readRoistatVisit } from "./analytics";
 import { QUIZ_QUESTIONS } from "../data";
 
 export interface AmoLeadData {
@@ -75,6 +76,7 @@ export function formatAmoNote(data: AmoLeadData): string {
  */
 export async function submitToAmoCrm(data: AmoLeadData): Promise<boolean> {
   const noteText = formatAmoNote(data);
+  const roistatVisit = readRoistatVisit();
 
   console.log("%c🚀 [amoCRM] Отправка заявки...", "color: #007AD0; font-weight: bold;", {
     name: data.name,
@@ -96,6 +98,7 @@ export async function submitToAmoCrm(data: AmoLeadData): Promise<boolean> {
         contactMethod: data.contactMethod,
         answers: data.answers,
         utm: data.utm,
+        roistatVisit,
         note: noteText
       })
     });
@@ -120,6 +123,7 @@ export async function submitToAmoCrm(data: AmoLeadData): Promise<boolean> {
     formData.append("fields[80355_1][121429]", data.phone.trim());
     formData.append("fields[note_2]", noteText);
 
+    appendAmoAttribution(formData, data.utm, roistatVisit);
     const originInfo = {
       datetime: new Date().toISOString(),
       referer: typeof document !== "undefined" ? document.referrer || window.location.href : "",

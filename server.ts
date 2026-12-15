@@ -1,3 +1,4 @@
+import { appendAmoAttribution, cleanUtm } from "./src/utils/analytics";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -53,6 +54,8 @@ async function sendLeadToAmoCrm(params: {
   phone: string;
   note: string;
   userOrigin?: any;
+  utm?: Record<string, string>;
+  roistatVisit?: string;
 }) {
   const normalizedPhone = normalizePhone(params.phone);
   
@@ -63,10 +66,11 @@ async function sendLeadToAmoCrm(params: {
   formData.append("fields[80355_1][121429]", normalizedPhone);
   formData.append("fields[note_2]", params.note);
 
+  const cookie = appendAmoAttribution(formData, params.utm, params.roistatVisit);
   const origin = params.userOrigin || {
     datetime: new Date().toISOString(),
-    referer: "https://refexpress.ru",
-    location: "https://refexpress.ru"
+    referer: "https://refexpress.pro/",
+    location: "https://refexpress.pro/"
   };
   formData.append("user_origin", JSON.stringify(origin));
 
@@ -76,6 +80,7 @@ async function sendLeadToAmoCrm(params: {
     method: "POST",
     body: formData,
     headers: {
+      ...(cookie ? { Cookie: cookie } : {}),
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       "Referer": "https://forms.amocrm.ru/forms/html/form_1738822_969aa3bef6e04f014b60e571318e2b69.html"
     }
@@ -123,7 +128,8 @@ app.get("/api/submissions", (_req, res) => {
 // 3. Lead submission endpoint (receives user form from React app)
 app.post("/api/lead", async (req, res) => {
   try {
-    const { name, phone, email, contactMethod, answers, utm, note } = req.body;
+    const { name, phone, email, contactMethod, answers, roistatVisit, note } = req.body;
+    const utm = cleanUtm(req.body.utm);
 
     if (!name || !phone) {
       return res.status(400).json({
@@ -177,10 +183,12 @@ app.post("/api/lead", async (req, res) => {
       name,
       phone,
       note: fullNote,
+      utm,
+      roistatVisit,
       userOrigin: {
         datetime: new Date().toISOString(),
-        referer: req.headers.referer || "https://refexpress.ru",
-        location: req.headers.referer || "https://refexpress.ru",
+        referer: req.headers.referer || "https://refexpress.pro/",
+        location: req.headers.referer || "https://refexpress.pro/",
         ...(utm || {})
       }
     });
