@@ -35,32 +35,65 @@ export const trackGoal = (goalName: string, data?: any) => {
   }
 };
 
-/**
- * Hook or helper to grab UTM tags from the current URL and store them
- */
-export const getUtmParams = (): Record<string, string> => {
-  if (typeof window === "undefined") return { utm_source: "", utm_medium: "", utm_campaign: "" };
-  
-  const searchParams = new URLSearchParams(window.location.search);
-  const utm_source = searchParams.get("utm_source") || "";
-  const utm_medium = searchParams.get("utm_medium") || "";
-  const utm_campaign = searchParams.get("utm_campaign") || "";
+const UTM_FIELD_IDS = {
+  source: 579109,
+  medium: 579111,
+  campaign: 579113,
+  term: 579115,
+  content: 579117,
+} as const;
 
-  // Also read from localstorage in case of page refresh
-  if (utm_source || utm_medium || utm_campaign) {
-    const params = { utm_source, utm_medium, utm_campaign };
-    localStorage.setItem("ref_express_utm", JSON.stringify(params));
-    return params;
+export function cleanUtm(input: unknown): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!input || typeof input !== "object") return result;
+  for (const name of Object.keys(UTM_FIELD_IDS)) {
+    const key = "utm_" + name;
+    const value = (input as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim()) result[key] = value.trim().slice(0, 255);
   }
+  return result;
+}
 
+export function getUtmParams(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const incoming = cleanUtm(Object.fromEntries(new URLSearchParams(window.location.search)));
   try {
-    const saved = localStorage.getItem("ref_express_utm");
-    if (saved) {
-      return JSON.parse(saved);
-    }
-  } catch (e) {
-    // Ignore error
+    if (Object.keys(incoming).length) localStorage.setItem("ref_express_utm", JSON.stringify(incoming));
+    else return cleanUtm(JSON.parse(localStorage.getItem("ref_express_utm") || "{}"));
+  } catch {
+    // The current URL still works when browser storage is unavailable.
   }
+  return incoming;
+}
 
-  return { utm_source: "", utm_medium: "", utm_campaign: "" };
-};
+export function readRoistatVisit(): string {
+  try {
+    const sdk = (window as Window & { roistat?: { getVisit?: () => unknown } }).roistat;
+    const value = String(sdk?.getVisit?.() ?? "");
+    if (/^[1-9]\d{0,19}$/.test(value)) return value;
+  } catch {
+    // The counter may still be loading.
+  }
+  try {
+    return document.cookie.match(/(?:^|;\s*)roistat_visit=([1-9]\d{0,19})(?:;|$)/)?.[1] || "";
+  } catch {
+    return "";
+  }
+}
+
+export function appendAmoAttribution(body: FormData, rawUtm: unknown, visit: unknown) {
+  const tags = cleanUtm(rawUtm);
+  const utm: Record<string, string> = {};
+  const cookieTags: Record<string, string>[] = [];
+  for (const [name, id] of Object.entries(UTM_FIELD_IDS)) {
+    const value = tags["utm_" + name];
+    if (!value) continue;
+    utm[name] = value;
+    body.set("fields[" + id + "_2]", value);
+    cookieTags.push({ ["UTM_" + name.toUpperCase()]: value });
+  }
+  const roistat = typeof visit === "string" && /^[1-9]\d{0,19}$/.test(visit) ? visit : "";
+  if (roistat) body.set("fields[579125_2]", roistat);
+  body.set("fields[634017_2]", JSON.stringify({ ga: roistat ? { roistat } : {}, utm, data_source: "form" }));
+  return cookieTags.length ? "utm=" + encodeURIComponent(JSON.stringify(cookieTags)) : "";
+}
